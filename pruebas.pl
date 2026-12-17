@@ -317,3 +317,21 @@ test(leer_sobra, [fail]) :-
     leer_consulta("ternas con kyubey por favor", _).
 
 :- end_tests(consultas).
+
+:- begin_tests(mazo_propio).
+
+test(basket_valido_y_con_ternas) :-
+    cargar_mazo('mazos/basket.pl'),
+    errores_mazo([]),
+    mazo_valido,
+    with_output_to(string(Salida), mundo_chiquito),
+    split_string(Salida, "\n", "", Lineas0),
+    exclude(==(""), Lineas0, Lineas),
+    length(Lineas, Cantidad),
+    Cantidad >= 6,
+    msort(Lineas, Ordenadas),
+    sort(Lineas, Unicas),
+    Lineas == Ordenadas,
+    Lineas == Unicas.
+
+:- end_tests(mazo_propio).
