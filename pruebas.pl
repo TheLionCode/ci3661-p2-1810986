@@ -265,3 +265,55 @@ test(ida_y_vuelta_invalido) :-
     length(Errores, 9).
 
 :- end_tests(archivo).
+
+:- begin_tests(consultas, [setup(cargar_mitakihara)]).
+
+test(cartas_y_no) :-
+    cartas(nivel > 5 y no atributo = oscuridad, Lista),
+    Lista == [kyoko, madoka, mami, oktavia, sayaka].
+
+test(cartas_o) :-
+    cartas(nivel = 1 o nivel = 12, Lista),
+    Lista == [kyubey, walpurgis].
+
+test(cartas_menor_o_igual) :-
+    cartas(poder =< 0, Lista),
+    Lista == [kyubey].
+
+test(leer_ternas) :-
+    leer_consulta("Ternas Con Kyubey", Consulta),
+    Consulta == ternas(kyubey).
+
+test(leer_puentes_y_cadena) :-
+    leer_consulta("  puentes   de   madoka   a   homura  ", Puentes),
+    leer_consulta("cadena de kyubey a walpurgis", Cadena),
+    Puentes == puentes(madoka, homura),
+    Cadena == cadena(kyubey, walpurgis).
+
+test(leer_cartas) :-
+    leer_consulta("cartas con nivel mayor que 5 y no atributo oscuridad", Consulta),
+    Consulta == cartas(nivel > 5 y no atributo = oscuridad).
+
+test(leer_nivel_igual) :-
+    leer_consulta("cartas con nivel 7", Consulta),
+    Consulta == cartas(nivel = 7).
+
+test(leer_menor_que) :-
+    leer_consulta("cartas con nivel menor que 3", Consulta),
+    Consulta == cartas(nivel < 3).
+
+test(leer_precedencia) :-
+    leer_consulta("cartas con nivel 1 o nivel 2 y atributo luz", Consulta),
+    Consulta == cartas(nivel = 1 o (nivel = 2 y atributo = luz)).
+
+test(leer_cuantas) :-
+    leer_consulta("cuántas cartas con atributo luz o atributo agua", Consulta),
+    Consulta == cuantas(atributo = luz o atributo = agua).
+
+test(leer_basura, [fail]) :-
+    leer_consulta("dame todas las cartas", _).
+
+test(leer_sobra, [fail]) :-
+    leer_consulta("ternas con kyubey por favor", _).
+
+:- end_tests(consultas).

@@ -1,4 +1,4 @@
-% Mundo Chiquito (CI-3661). Jugadas, camino mínimo, validación y archivo.
+% Mundo Chiquito (CI-3661). Jugadas, camino mínimo, validación y consultas.
 :- encoding(utf8).
 
 :- dynamic mostro/4.
@@ -259,3 +259,197 @@ escribir_base(Stream) :-
            format(Stream, '~q.~n', [en_mazo(Nombre, Copias)])),
     forall(en_mano(Nombre),
            format(Stream, '~q.~n', [en_mano(Nombre)])).
+
+% no liga más que y, y y más que o. Las comparaciones siguen en 700.
+:- op(900, fy, no).
+:- op(950, xfy, y).
+:- op(960, xfy, o).
+
+% Lista ordenada de mostros del catálogo que cumplen la condición.
+cartas(Condicion, Lista) :-
+    findall(Nombre, carta_cumple(Nombre, Condicion), Nombres),
+    sort(Nombres, Lista).
+
+carta_cumple(Nombre, Condicion) :-
+    mostro(Nombre, Nivel, Atributo, Poder),
+    cumple(Condicion, Nivel, Atributo, Poder).
+
+cumple(Izquierda o Derecha, Nivel, Atributo, Poder) :-
+    (   cumple(Izquierda, Nivel, Atributo, Poder)
+    ;   cumple(Derecha, Nivel, Atributo, Poder)
+    ).
+
+cumple(Izquierda y Derecha, Nivel, Atributo, Poder) :-
+    cumple(Izquierda, Nivel, Atributo, Poder),
+    cumple(Derecha, Nivel, Atributo, Poder).
+
+% Condición y características vienen de un hecho o de un término ya armado.
+cumple(no Condicion, Nivel, Atributo, Poder) :-
+    \+ cumple(Condicion, Nivel, Atributo, Poder).
+
+cumple(Condicion, Nivel, Atributo, Poder) :-
+    Condicion =.. [Operador, Caracteristica, Valor],
+    operador_comparacion(Operador),
+    valor_caracteristica(Caracteristica, Nivel, Atributo, Poder, Actual),
+    Comparacion =.. [Operador, Actual, Valor],
+    call(Comparacion).
+
+operador_comparacion(=).
+operador_comparacion(\=).
+operador_comparacion(<).
+operador_comparacion(>).
+operador_comparacion(=<).
+operador_comparacion(>=).
+
+valor_caracteristica(nivel, Nivel, _, _, Nivel).
+valor_caracteristica(atributo, _, Atributo, _, Atributo).
+valor_caracteristica(poder, _, _, Poder, Poder).
+
+% Texto en español a un término. La DCG mira tokens, no la cadena cruda.
+leer_consulta(Texto, Consulta) :-
+    string(Texto),
+    string_lower(Texto, Minusculas),
+    split_string(Minusculas, " ", " \t\n", Partes),
+    tokens(Partes, Tokens),
+    phrase(consulta(Consulta), Tokens).
+
+tokens([], []).
+tokens([""|Partes], Tokens) :-
+    % Corte verde: un trozo vacío es espacio de más, no un token.
+    !,
+    tokens(Partes, Tokens).
+tokens([Parte|Partes], [Token|Tokens]) :-
+    token(Parte, Token),
+    tokens(Partes, Tokens).
+
+token(Parte, Numero) :-
+    number_string(Numero, Parte),
+    % Corte verde: el texto es un número; no hace falta leerlo como átomo.
+    !.
+token(Parte, Token) :-
+    atom_string(Crudo, Parte),
+    sin_tilde(Crudo, Token).
+
+sin_tilde(Atom0, Atom) :-
+    atom_codes(Atom0, Codigos0),
+    sin_tilde_codigos(Codigos0, Codigos),
+    atom_codes(Atom, Codigos).
+
+sin_tilde_codigos([], []).
+sin_tilde_codigos([Codigo|Resto], [Plano|Planos]) :-
+    (   vocal_tilde(Codigo, Plano)
+    ->  true
+    ;   Plano = Codigo
+    ),
+    sin_tilde_codigos(Resto, Planos).
+
+vocal_tilde(0'á, 0'a).
+vocal_tilde(0'é, 0'e).
+vocal_tilde(0'í, 0'i).
+vocal_tilde(0'ó, 0'o).
+vocal_tilde(0'ú, 0'u).
+
+% La llamada recursiva queda a la derecha: si fuera a la izquierda, phrase no termina.
+consulta(Consulta) -->
+    [Primera],
+    % Corte verde: la primera palabra elige el tipo de consulta.
+    !,
+    resto_consulta(Primera, Consulta).
+
+resto_consulta(ternas, ternas(Nombre)) -->
+    [con, Nombre],
+    { atom(Nombre) }.
+resto_consulta(puentes, puentes(Desde, Hasta)) -->
+    [de, Desde, a, Hasta],
+    { atom(Desde), atom(Hasta) }.
+resto_consulta(cadena, cadena(Desde, Hasta)) -->
+    [de, Desde, a, Hasta],
+    { atom(Desde), atom(Hasta) }.
+resto_consulta(cartas, cartas(Condicion)) -->
+    [con],
+    condicion(Condicion).
+resto_consulta(cuantas, cuantas(Condicion)) -->
+    [cartas, con],
+    condicion(Condicion).
+
+condicion(Condicion) -->
+    disyuncion(Condicion).
+
+disyuncion(Condicion) -->
+    conjuncion(Izquierda),
+    resto_o(Izquierda, Condicion).
+
+resto_o(Izquierda, Izquierda o Derecha) -->
+    [o],
+    % Corte verde: ya apareció o; el resto no es una conjunción suelta.
+    !,
+    disyuncion(Derecha).
+resto_o(Condicion, Condicion) -->
+    [].
+
+conjuncion(Condicion) -->
+    negacion(Izquierda),
+    resto_y(Izquierda, Condicion).
+
+resto_y(Izquierda, Izquierda y Derecha) -->
+    [y],
+    % Corte verde: ya apareció y; no se reinterpreta como otra negación.
+    !,
+    conjuncion(Derecha).
+resto_y(Condicion, Condicion) -->
+    [].
+
+negacion(no Condicion) -->
+    [no],
+    % Corte verde: no es prefijo; no es el nombre de una característica.
+    !,
+    negacion(Condicion).
+negacion(Condicion) -->
+    simple(Condicion).
+
+simple(Caracteristica > Valor) -->
+    caracteristica(Caracteristica),
+    [mayor, que],
+    % Corte verde: mayor que es el operador >; no es un valor.
+    !,
+    valor(Valor).
+simple(Caracteristica < Valor) -->
+    caracteristica(Caracteristica),
+    [menor, que],
+    % Corte verde: menor que es el operador <; no es un valor.
+    !,
+    valor(Valor).
+simple(Caracteristica = Valor) -->
+    caracteristica(Caracteristica),
+    valor(Valor).
+
+caracteristica(nivel) --> [nivel].
+caracteristica(atributo) --> [atributo].
+caracteristica(poder) --> [poder].
+
+valor(Numero) -->
+    [Numero],
+    { number(Numero) },
+    % Corte verde: un número no se vuelve a leer como átomo.
+    !.
+valor(Atomo) -->
+    [Atomo],
+    { atom(Atomo), \+ reservada(Atomo) }.
+
+reservada(no).
+reservada(y).
+reservada(o).
+reservada(mayor).
+reservada(menor).
+reservada(que).
+reservada(con).
+reservada(de).
+reservada(a).
+reservada(ternas).
+reservada(puentes).
+reservada(cadena).
+reservada(cartas).
+reservada(cuantas).
+reservada(nivel).
+reservada(atributo).
+reservada(poder).
